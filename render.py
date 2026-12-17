@@ -14,9 +14,11 @@ def public_https(url):
 
 def download(url,dest):
     public_https(url)
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self,req,fp,code,msg,headers,newurl): raise ValueError("Redirect blocked")
-    with urllib.request.build_opener(NoRedirect).open(urllib.request.Request(url,headers={"User-Agent":"TCT-FFmpeg"}),timeout=35) as src,open(dest,"wb") as out:
+    class SafeRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            public_https(newurl)
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+    with urllib.request.build_opener(SafeRedirect).open(urllib.request.Request(url,headers={"User-Agent":"TCT-FFmpeg"}),timeout=35) as src,open(dest,"wb") as out:
         total=0
         while chunk:=src.read(1048576):
             total+=len(chunk)
