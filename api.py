@@ -52,7 +52,7 @@ def run_job(job_id, plan):
             JOBS[job_id].update(status="completed", bytes=output.stat().st_size, finished=time.time())
     except Exception as exc:
         with LOCK:
-            JOBS[job_id].update(status="failed", error=type(exc).__name__, finished=time.time())
+            JOBS[job_id].update(status="failed", error=type(exc).__name__, detail=(str(exc)[:120] if isinstance(exc, ValueError) else "Inspect server logs"), finished=time.time())
 
 
 class Handler(BaseHTTPRequestHandler):
