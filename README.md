@@ -31,3 +31,21 @@ Nenhuma cobrança, compra de créditos, publicação no YouTube ou geração por
 ## Segurança e limitações
 
 O motor recusa URLs HTTP e destinos privados, bloqueia redirecionamentos e limita tamanho de downloads. Uma hospedagem de produção deve também aplicar isolamento de rede, autenticação e limites de uso. A rotina atual não faz lip-sync nem remove marcas-d'água já presentes na fonte.
+
+## Implantação experimental no Render
+
+O arquivo `render.yaml` define um serviço web **Free** usando `Dockerfile` e cria automaticamente o segredo `TCT_API_KEY` dentro do Render. O servidor `api.py` disponibiliza:
+
+- `GET /health`: verifica se o processo está funcionando.
+- `POST /jobs`: envia o JSON do episódio, com os cabeçalhos `X-TCT-Key` e `Idempotency-Key`.
+- `GET /jobs/{id}`: consulta o processamento; no status `completed`, devolve um link assinado em `output_url`.
+
+O JSON deve seguir `sample.json`. Em `POST /jobs`, `clips` e `voiceovers` ficam diretamente na raiz do objeto, não em `background.slides` ou `audio.voiceovers`.
+
+### Atenção: limitações do plano gratuito
+
+A instância gratuita do Render tem memória e CPU limitadas, suspende serviços ociosos e usa disco temporário. Vídeos longos podem falhar ou perder o resultado após uma suspensão/reinicialização. O serviço bloqueia jobs simultâneos e não faz nova tentativa automática. Uma implantação grátis serve para **validar vídeos pequenos**, não garante produção contínua de 60 segundos ou mais.
+
+Para conectar ao n8n, será necessário conhecer a URL efetiva do serviço implantado e criar no n8n uma credencial Header Auth `X-TCT-Key` com o valor secreto mostrado nas variáveis do Render. **Nunca publique esse segredo no GitHub nem nesta conversa.** O n8n precisa baixar o MP4 assim que ficar pronto e enviá-lo ao Drive.
+
+O GitHub sozinho **não implanta** o serviço: o responsável pela conta precisa conectar/autorizar o provedor de hospedagem. A criação de uma conta de cobrança ou a migração para plano pago não é autorizada por este projeto.
