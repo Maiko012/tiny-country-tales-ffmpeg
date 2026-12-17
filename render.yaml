@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: tiny-country-tales-ffmpeg
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: TCT_API_KEY
+        generateValue: true
