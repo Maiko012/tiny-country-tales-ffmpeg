@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     healthCheckPath: /health
-    autoDeployTrigger: commit
+    autoDeployTrigger: off
     envVars:
       - key: TCT_API_KEY
         generateValue: true
