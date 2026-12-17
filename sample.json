@@ -1,0 +1,25 @@
+{
+  "aspect": "9:16",
+  "fps": 25,
+  "clips": [
+    {
+      "scene_number": 1,
+      "src": "https://example.com/scene1.mp4",
+      "duration_seconds": 10,
+      "keep_audio": true
+    },
+    {
+      "scene_number": 2,
+      "src": "https://example.com/scene2.mp4",
+      "duration_seconds": 10,
+      "keep_audio": false
+    }
+  ],
+  "voiceovers": [
+    {
+      "src": "https://example.com/molly.wav",
+      "start": 11,
+      "gain": 1
+    }
+  ]
+}
