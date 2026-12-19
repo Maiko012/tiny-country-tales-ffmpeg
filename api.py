@@ -2,6 +2,9 @@
 """Cloud HTTP bridge for Tiny Country Tales FFmpeg.
 No third-party packages. Files are ephemeral, and jobs are never auto-retried.
 """
+import base64
+import subprocess
+import tempfile
 import hashlib
 import hmac
 import json
@@ -24,6 +27,7 @@ BASE = Path("/tmp/tct-render-jobs")
 BASE.mkdir(parents=True, exist_ok=True)
 LOCK = threading.RLock()
 JOBS = {}
+FRAME_LOCK = threading.Lock()
 EXPIRES = 2 * 60 * 60
 
 
@@ -82,7 +86,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
         if parsed.path == "/health":
-            return self.reply(200, {"status": "ok", "engine": "ffmpeg", "service": "tiny-country-tales"})
+            return self.reply(200, {"status": "ok", "engine": "ffmpeg", "service": "tiny-country-tales", "frame_extraction": True})
         match = re.fullmatch(r"/jobs/([a-f0-9]{24})(/file)?", parsed.path)
         if not match:
             return self.reply(404, {"error": "not_found"})
@@ -125,7 +129,42 @@ class Handler(BaseHTTPRequestHandler):
             result["output_url"] = signed_url(self, job_id)
         self.reply(200, result)
 
+    def extract_frames(self):
+        if not self.authorized():
+            return
+        if not FRAME_LOCK.acquire(blocking=False):
+            return self.reply(429, {"error": "frame_extraction_busy"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 1024 <= length <= 14000000:
+                return self.reply(413, {"error": "invalid_video_length"})
+            with tempfile.TemporaryDirectory(prefix="tct-frames-") as tmp:
+                source = Path(tmp) / "input.mp4"
+                data = self.rfile.read(length)
+                if len(data) != length or data[4:8] != b"ftyp":
+                    return self.reply(400, {"error": "invalid_mp4"})
+                source.write_bytes(data)
+                probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(source)], capture_output=True, check=True, timeout=15)
+                duration = float(json.loads(probe.stdout)["format"]["duration"])
+                if not 0 < duration <= 120:
+                    return self.reply(400, {"error": "unsupported_duration"})
+                count = min(12, max(2, int(duration * 2)))
+                frames = []
+                for i in range(count):
+                    t = duration * (i + 0.5) / count
+                    target = Path(tmp) / "frame.jpg"
+                    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(t), "-i", str(source), "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "5", str(target)], capture_output=True, check=True, timeout=15)
+                    frames.append({"requested_seconds": round(t, 3), "image_base64": base64.b64encode(target.read_bytes()).decode("ascii")})
+                    target.unlink()
+                return self.reply(200, {"duration_seconds": duration, "frames": frames, "timing": "requested_seek_approximate"})
+        except (ValueError, KeyError, OSError, subprocess.SubprocessError):
+            return self.reply(422, {"error": "frame_extraction_failed"})
+        finally:
+            FRAME_LOCK.release()
+
     def do_POST(self):
+        if urllib.parse.urlsplit(self.path).path == "/frames":
+            return self.extract_frames()
         if urllib.parse.urlsplit(self.path).path != "/jobs":
             return self.reply(404, {"error": "not_found"})
         if not self.authorized():
